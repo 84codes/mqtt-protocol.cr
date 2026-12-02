@@ -89,8 +89,6 @@ module MQTT
         new(client_id, clean_session, keepalive, username, password, will, version)
       end
 
-      # Same as the default `Struct#inspect`, but the password is masked
-      # unless `MQTT::Protocol.allow_sensitive?` is true.
       def inspect(io : ::IO) : Nil
         io << {{ @type.name.stringify }} << '('
         {% for ivar, i in @type.instance_vars %}

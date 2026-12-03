@@ -89,6 +89,26 @@ module MQTT
         new(client_id, clean_session, keepalive, username, password, will, version)
       end
 
+      def inspect(io : ::IO) : Nil
+        io << {{ @type.name.stringify }} << '('
+        {% for ivar, i in @type.instance_vars %}
+          {% if i > 0 %}
+            io << ", "
+          {% end %}
+          io << "@{{ ivar.id }}="
+          {% if ivar.id == "password" %}
+            if @password && !::MQTT::Protocol.allow_sensitive?
+              io << "[FILTERED]"
+            else
+              @password.inspect(io)
+            end
+          {% else %}
+            @{{ ivar.id }}.inspect(io)
+          {% end %}
+        {% end %}
+        io << ')'
+      end
+
       def to_io(io)
         # Remaining length is at least 10:
         # protocol name (str) + protocol version (byte) + connect flags (byte) + keep alive (int)

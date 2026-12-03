@@ -122,6 +122,46 @@ describe MQTT::Protocol::Packet do
     end
 
     describe "Connect" do
+      describe "#inspect and #to_s" do
+        connect = MQTT::Protocol::Connect.new("client", true, 60u16, "user", "s3cret".to_slice, nil)
+
+        it "masks the password by default" do
+          MQTT::Protocol.allow_sensitive?.should be_false
+          {connect.inspect, connect.to_s, "#{connect}"}.each do |str|
+            str.should contain %(@username="user")
+            str.should contain "@password=[FILTERED]"
+            str.should_not contain "s3cret".to_slice.inspect
+          end
+        end
+
+        {% if flag?(:release) %}
+          it "masks the password in a release build even when allow_sensitive is set" do
+            MQTT::Protocol.allow_sensitive = true
+            MQTT::Protocol.allow_sensitive?.should be_false
+            connect.inspect.should contain "@password=[FILTERED]"
+          ensure
+            MQTT::Protocol.allow_sensitive = false
+          end
+        {% else %}
+          it "prints the password when allow_sensitive is true" do
+            MQTT::Protocol.allow_sensitive = true
+            connect.inspect.should contain "@password=#{"s3cret".to_slice.inspect}"
+            connect.to_s.should contain "@password=#{"s3cret".to_slice.inspect}"
+          ensure
+            MQTT::Protocol.allow_sensitive = false
+          end
+        {% end %}
+
+        it "prints a missing password as nil" do
+          no_pwd = MQTT::Protocol::Connect.new("client", true, 60u16, "user", nil, nil)
+          no_pwd.inspect.should contain "@password=nil"
+        end
+
+        it "prints the other fields like Struct#inspect" do
+          connect.inspect.should eq %(MQTT::Protocol::Connect(@remaining_length=32, @client_id="client", @clean_session=true, @keepalive=60, @username="user", @password=[FILTERED], @will=nil, @version=4))
+        end
+      end
+
       it "validates flags" do
         mio = IO::Memory.new
         io = MQTT::Protocol::IO.new(mio)

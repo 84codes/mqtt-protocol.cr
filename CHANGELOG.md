@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `MQTT::Protocol.allow_sensitive` setting, false by default. It decides
   whether `#inspect` and `#to_s` print sensitive values such as passwords.
+  In a `--release` build it is always false.
 
 - `from_io(io)` on each packet type, such as `Connect.from_io(io)`. It reads
   the whole packet, fixed header included. (#22)
@@ -18,8 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - `Connect#inspect` and `Connect#to_s` print the password as `[FILTERED]`
-  unless `MQTT::Protocol.allow_sensitive` is true, so it doesn't end up in
-  logs or exception messages. (cloudamqp/lavinmq#2898)
+  unless `MQTT::Protocol.allow_sensitive` is true, and always in a `--release`
+  build, so it doesn't end up in logs or exception messages.
+  (cloudamqp/lavinmq#2898)
 
 - `from_io(io)` on a packet type now raises `Error::PacketDecode` if the
   packet has another type. Before, it returned any packet type. (#22)

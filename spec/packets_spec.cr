@@ -134,13 +134,23 @@ describe MQTT::Protocol::Packet do
           end
         end
 
-        it "prints the password when allow_sensitive is true" do
-          MQTT::Protocol.allow_sensitive = true
-          connect.inspect.should contain "@password=#{"s3cret".to_slice.inspect}"
-          connect.to_s.should contain "@password=#{"s3cret".to_slice.inspect}"
-        ensure
-          MQTT::Protocol.allow_sensitive = false
-        end
+        {% if flag?(:release) %}
+          it "masks the password in a release build even when allow_sensitive is set" do
+            MQTT::Protocol.allow_sensitive = true
+            MQTT::Protocol.allow_sensitive?.should be_false
+            connect.inspect.should contain "@password=[FILTERED]"
+          ensure
+            MQTT::Protocol.allow_sensitive = false
+          end
+        {% else %}
+          it "prints the password when allow_sensitive is true" do
+            MQTT::Protocol.allow_sensitive = true
+            connect.inspect.should contain "@password=#{"s3cret".to_slice.inspect}"
+            connect.to_s.should contain "@password=#{"s3cret".to_slice.inspect}"
+          ensure
+            MQTT::Protocol.allow_sensitive = false
+          end
+        {% end %}
 
         it "prints a missing password as nil" do
           no_pwd = MQTT::Protocol::Connect.new("client", true, 60u16, "user", nil, nil)

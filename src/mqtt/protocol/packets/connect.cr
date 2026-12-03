@@ -109,10 +109,6 @@ module MQTT
         io << ')'
       end
 
-      def to_s(io : ::IO) : Nil
-        inspect(io)
-      end
-
       def to_io(io)
         # Remaining length is at least 10:
         # protocol name (str) + protocol version (byte) + connect flags (byte) + keep alive (int)

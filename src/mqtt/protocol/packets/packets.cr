@@ -80,6 +80,36 @@ module MQTT
         rl + MQTT::Protocol::IO.variable_byte_int_size(rl) + 1
       end
 
+      # Per subclass, because `Packet.from_io(io)` reads any packet type.
+      # Absolute names, as this expands in the subclass's namespace. Same
+      # framing path as `Packet.from_io`: the IO's framing vets the type and
+      # `read_body` enforces the packet byte budget.
+      #
+      # Don't define another `from_io(io)` in a subclass: it becomes a second
+      # overload, not an override, and this one wins. Customise the wrong-type
+      # error through `unexpected_packet_type` instead.
+      macro inherited
+        {% unless @type.abstract? %}
+          # Reads a packet, fixed header included. Raises `Error::PacketDecode`
+          # if it is not a `{{ @type.name }}`.
+          def self.from_io(io : ::MQTT::Protocol::IO) : self
+            first_byte = read_first_byte(io)
+            type = first_byte >> 4
+            raise unexpected_packet_type(type, TYPE) unless type == TYPE
+            io.validate_packet_type(type)
+            read_body(io, first_byte) do |flags, remaining_length|
+              from_io(io, flags, remaining_length)
+            end
+          end
+        {% end %}
+      end
+
+      # The error a packet type's `from_io(io)` raises when it reads another
+      # packet type, before reading that packet's body.
+      protected def self.unexpected_packet_type(type : UInt8, expected : UInt8) : Error::PacketDecode
+        Error::PacketDecode.new("invalid packet type #{type}, expected #{expected}")
+      end
+
       # ameba:disable Metrics/CyclomaticComplexity
       def self.from_io(io : MQTT::Protocol::IO) : Packet
         first_byte = read_first_byte(io)

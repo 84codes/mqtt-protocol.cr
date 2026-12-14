@@ -106,15 +106,11 @@ module MQTT
         len.to_u32
       end
 
-      # Read a whole CONNECT. Any other packet type is rejected at its first
-      # byte, before its body is read ([MQTT-3.1.0-1]).
-      def self.from_io(io : MQTT::Protocol::IO) : Connect
-        first_byte = read_first_byte(io)
-        type = first_byte >> 4
-        decode_assert type == TYPE, "first packet must be CONNECT, got type #{type}"
-        read_body(io, first_byte) do |flags, remaining_length|
-          from_io(io, flags, remaining_length)
-        end
+      # `Connect.from_io(io)` (from `Packet`'s `inherited` hook) reads the
+      # opening packet, so any other type is rejected at its first byte,
+      # before its body is read ([MQTT-3.1.0-1]).
+      protected def self.unexpected_packet_type(type : UInt8, expected : UInt8) : Error::PacketDecode
+        Error::PacketDecode.new("first packet must be CONNECT, got type #{type}")
       end
 
       # ameba:disable Metrics/CyclomaticComplexity

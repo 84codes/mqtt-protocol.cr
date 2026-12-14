@@ -134,4 +134,38 @@ describe MQTT::Protocol::Auth do
     )
     auth.bytesize(MQTT::Protocol::Version::V5).to_i.should eq encode_v5(auth).size
   end
+
+  describe "AUTH framing (3.15.2.1, 3.15.2.2.2)" do
+    it "rejects a reason code without a property length as malformed" do
+      ex = expect_raises(MQTT::Protocol::Error::ProtocolError) { decode_v5(Bytes[0xF0, 0x01, 0x18]) }
+      ex.reason_code.should eq 0x81u8
+    end
+
+    it "rejects an AUTH without an authentication method" do
+      ex = expect_raises(MQTT::Protocol::Error::ProtocolError) { decode_v5(Bytes[0xF0, 0x02, 0x18, 0x00]) }
+      ex.reason_code.should eq 0x82u8
+    end
+
+    it "rejects a Success AUTH with properties but no authentication method" do
+      # reason 0x00, properties: reason string "x"
+      bytes = Bytes[0xF0, 0x06, 0x00, 0x04, 0x1F, 0x00, 0x01, 0x78]
+      ex = expect_raises(MQTT::Protocol::Error::ProtocolError) { decode_v5(bytes) }
+      ex.reason_code.should eq 0x82u8
+    end
+
+    it "refuses to build a non-empty AUTH without an authentication method" do
+      expect_raises(ArgumentError, /authentication method/) do
+        MQTT::Protocol::Auth.new(MQTT::Protocol::Auth::ReasonCode::ContinueAuthentication)
+      end
+      expect_raises(ArgumentError, /authentication method/) do
+        MQTT::Protocol::Auth.new(properties: MQTT::Protocol::AuthProperties.new(reason_string: "x"))
+      end
+    end
+
+    it "writes reason code and property length together" do
+      auth = MQTT::Protocol::Auth.new(MQTT::Protocol::Auth::ReasonCode::ContinueAuthentication,
+        MQTT::Protocol::AuthProperties.new(authentication_method: "M"))
+      encode_v5(auth).should eq Bytes[0xF0, 0x06, 0x18, 0x04, 0x15, 0x00, 0x01, 0x4D]
+    end
+  end
 end

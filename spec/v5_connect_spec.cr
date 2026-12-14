@@ -609,3 +609,33 @@ describe "v5 CONNECT password without username" do
     end
   end
 end
+
+describe "CONNECT authentication properties (3.1.2.11.10)" do
+  it "rejects authentication data without an authentication method" do
+    bytes = Bytes[
+      0x10, 0x12,
+      0x00, 0x04, 0x4D, 0x51, 0x54, 0x54, 0x05, 0x02, 0x00, 0x3C, # MQTT, v5, clean start, keep alive 60
+      0x04, 0x16, 0x00, 0x01, 0xAA,                               # properties: authentication data
+      0x00, 0x01, 0x61,                                           # client id "a"
+    ]
+    ex = expect_raises(MQTT::Protocol::Error::ProtocolError) do
+      MQTT::Protocol::IO.new(IO::Memory.new(bytes)).read_connect
+    end
+    ex.reason_code.should eq 0x82u8
+  end
+
+  it "refuses to build a CONNECT with authentication data but no method" do
+    expect_raises(ArgumentError, /authentication method/) do
+      MQTT::Protocol::Connect.new("a", properties: MQTT::Protocol::ConnectProperties.new(authentication_data: Bytes[0xAA]))
+    end
+  end
+
+  it "accepts authentication data with a method" do
+    props = MQTT::Protocol::ConnectProperties.new(authentication_method: "M", authentication_data: Bytes[0xAA])
+    connect = MQTT::Protocol::Connect.new("a", properties: props)
+    mio = IO::Memory.new
+    MQTT::Protocol::IO.v5(mio).write_packet(connect)
+    mio.rewind
+    MQTT::Protocol::IO.new(mio).read_connect.properties.authentication_data.should eq Bytes[0xAA]
+  end
+end

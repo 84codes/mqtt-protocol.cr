@@ -3,7 +3,13 @@ require "./packets"
 module MQTT
   module Protocol
     # AUTH (0x0F), new in v5. Wire-level only: the consumer decides whether to
-    # honour extended authentication. An empty payload means Success.
+    # honour extended authentication.
+    #
+    # Unlike DISCONNECT's, the tail is all or nothing (3.15.2.1): an empty AUTH
+    # is Success with no properties, and anything else carries a reason code,
+    # properties and an Authentication Method (3.15.2.2.2). So there is no one
+    # byte form, and the shared reason-tail writer never produces one: with a
+    # method required, a reason byte always comes with properties.
     struct Auth < Packet
       TYPE = 15u8
 
@@ -17,6 +23,14 @@ module MQTT
 
       def initialize(@reason_code : ReasonCode = ReasonCode::Success,
                      @properties : AuthProperties = AuthProperties.new)
+        unless empty? || @properties.authentication_method
+          raise ArgumentError.new("AUTH needs an authentication method unless it is an empty Success")
+        end
+      end
+
+      # The Remaining Length 0 form.
+      private def empty? : Bool
+        @reason_code.success? && @properties.empty?
       end
 
       # AUTH is v5-only, so its framing does not vary by version.
@@ -27,14 +41,17 @@ module MQTT
       def self.from_io(io : MQTT::Protocol::IO, flags : Flags, remaining_length : UInt32)
         decode_assert flags.zero?, MQTT::Protocol::Error::InvalidFlags, flags
         io.ensure_packet_budget(remaining_length)
-        reason_byte, properties = io.read_reason_tail(remaining_length, AuthProperties)
-        if reason_byte.nil?
-          new(ReasonCode::Success, properties)
-        else
-          reason = ReasonCode.from_value?(reason_byte) ||
-                   raise Error::ProtocolError.new(0x81u8, "invalid auth reason code")
-          new(reason, properties)
+        if remaining_length == IO::REASON_CODE_BYTESIZE
+          raise Error::ProtocolError.new(0x81u8, "AUTH reason code without property length")
         end
+        reason_byte, properties = io.read_reason_tail(remaining_length, AuthProperties)
+        return new if reason_byte.nil?
+        reason = ReasonCode.from_value?(reason_byte) ||
+                 raise Error::ProtocolError.new(0x81u8, "invalid auth reason code")
+        if properties.authentication_method.nil?
+          raise Error::ProtocolError.new(0x82u8, "AUTH without authentication method")
+        end
+        new(reason, properties)
       end
 
       def to_io(io)

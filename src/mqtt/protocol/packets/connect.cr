@@ -39,6 +39,10 @@ module MQTT
         MQTT::Protocol::IO.validate_field_bytesize("client_id", @client_id.bytesize)
         @username.try { |name| MQTT::Protocol::IO.validate_field_bytesize("username", name.bytesize) }
         @password.try { |secret| MQTT::Protocol::IO.validate_field_bytesize("password", secret.bytesize) }
+        # 3.1.2.11.10
+        if @properties.authentication_data && @properties.authentication_method.nil?
+          raise ArgumentError.new("authentication data requires an authentication method")
+        end
         unless @version.v5?
           # v5 allows a Password without a User Name (3.1.2.9); v3.1.1 forbids
           # it ([MQTT-3.1.2-22 v3.1.1]), and there is no flag encoding for it in v3.
@@ -165,6 +169,10 @@ module MQTT
         keep_alive = io.read_int
 
         properties = io.read_properties(ConnectProperties)
+        # 3.1.2.11.10. Checked here, as `initialize` raises ArgumentError.
+        if properties.authentication_data && properties.authentication_method.nil?
+          raise Error::ProtocolError.new(0x82u8, "authentication data without authentication method")
+        end
 
         client_id_len = io.read_int
         # Maximum client id length is version-specific. v3.1 (MQIsdp) capped it

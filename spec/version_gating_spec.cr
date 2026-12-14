@@ -76,7 +76,8 @@ describe "write-side version gating" do
   end
 
   it "refuses to encode AUTH on a v3 connection, writing nothing" do
-    auth = MQTT::Protocol::Auth.new(MQTT::Protocol::Auth::ReasonCode::ContinueAuthentication)
+    auth = MQTT::Protocol::Auth.new(MQTT::Protocol::Auth::ReasonCode::ContinueAuthentication,
+      MQTT::Protocol::AuthProperties.new(authentication_method: "SCRAM-SHA-1"))
     mio = IO::Memory.new
     io = MQTT::Protocol::IO.v3(mio)
     expect_raises(MQTT::Protocol::Error::PacketEncode, /AUTH/) do

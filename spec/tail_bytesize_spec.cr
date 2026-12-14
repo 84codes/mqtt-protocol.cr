@@ -49,7 +49,6 @@ describe "v5 tail bytesize matches wire" do
   it "for AUTH: all tail shapes" do
     aprops = MQTT::Protocol::AuthProperties.new(authentication_method: "SCRAM-SHA-1")
     assert_bytesize_matches_wire MQTT::Protocol::Auth.new
-    assert_bytesize_matches_wire MQTT::Protocol::Auth.new(MQTT::Protocol::Auth::ReasonCode::ContinueAuthentication)
     assert_bytesize_matches_wire MQTT::Protocol::Auth.new(MQTT::Protocol::Auth::ReasonCode::ContinueAuthentication, aprops)
     assert_bytesize_matches_wire MQTT::Protocol::Auth.new(properties: aprops)
   end

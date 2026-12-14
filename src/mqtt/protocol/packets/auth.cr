@@ -48,6 +48,10 @@ module MQTT
         return new if reason_byte.nil?
         reason = ReasonCode.from_value?(reason_byte) ||
                  raise Error::ProtocolError.new(0x81u8, "invalid auth reason code")
+        # Also rejects the long form of an empty Success (`F0 02 00 00`): the
+        # spec allows omitting the reason and properties together (3.15.2.1),
+        # but once a properties section is present the method is required
+        # (3.15.2.2.2).
         if properties.authentication_method.nil?
           raise Error::ProtocolError.new(0x82u8, "AUTH without authentication method")
         end

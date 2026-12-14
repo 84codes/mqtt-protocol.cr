@@ -103,7 +103,7 @@ Use v5 reason codes for every packet. A v3 IO writes what v3 can carry:
 | CONNACK | the matching return code, see below |
 | SUBACK | granted QoS as is, every failure as `0x80` |
 | UNSUBACK, PUBACK, PUBREC, PUBREL, PUBCOMP | the packet id only |
-| DISCONNECT | an empty packet |
+| DISCONNECT | an empty packet (client only; a v3 server closes the connection) |
 
 Reading goes the other way: a v3 return code reads as its reason code (`IdentifierRejected` as `ClientIdentifierNotValid`), a SUBACK `0x80` as `UnspecifiedError`, and an ack as `Success`.
 

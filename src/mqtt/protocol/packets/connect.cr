@@ -97,11 +97,7 @@ module MQTT
           {% end %}
           io << "@{{ ivar.id }}="
           {% if ivar.id == "password" %}
-            if @password && !::MQTT::Protocol.allow_sensitive?
-              io << "[FILTERED]"
-            else
-              @password.inspect(io)
-            end
+            @password ? (io << "[FILTERED]") : @password.inspect(io)
           {% else %}
             @{{ ivar.id }}.inspect(io)
           {% end %}

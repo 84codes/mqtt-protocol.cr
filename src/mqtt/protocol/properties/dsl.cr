@@ -240,6 +240,16 @@ module MQTT
               end
             end
             {% end %}
+            {% if element_name == "StringPair" %}
+            value.try &.each do |(key, val)|
+              MQTT::Protocol::IO.validate_field_bytesize("{{ name.id }} key", key.bytesize)
+              MQTT::Protocol::IO.validate_field_bytesize("{{ name.id }} value", val.bytesize)
+            end
+            {% elsif element_name == "String" || element_name == "Bytes" %}
+            value.try &.each do |element|
+              MQTT::Protocol::IO.validate_field_bytesize("{{ name.id }}", element.bytesize)
+            end
+            {% end %}
             # Empty normalises to nil so a constructed instance compares equal
             # to a decoded one (struct value equality is over the raw fields).
             @{{ name.id }} = value.try { |list| list.empty? ? nil : list }
@@ -269,6 +279,9 @@ module MQTT
             unless value.nil? || ({{ range }}).includes?(value)
               raise ArgumentError.new("{{ name.id }} must be in {{ range }}, got #{value}")
             end
+            {% end %}
+            {% if element_name == "String" || element_name == "Bytes" %}
+            value.try { |v| MQTT::Protocol::IO.validate_field_bytesize("{{ name.id }}", v.bytesize) }
             {% end %}
             @{{ name.id }} = value
           end

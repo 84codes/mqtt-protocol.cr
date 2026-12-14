@@ -6,6 +6,9 @@ module MQTT
 
       def initialize(@topic_filters : Array(String), @packet_id : UInt16,
                      @properties : UnsubscribeProperties = UnsubscribeProperties.new)
+        @topic_filters.each do |filter|
+          MQTT::Protocol::IO.validate_field_bytesize("topic filter", filter.bytesize)
+        end
       end
 
       @[Deprecated("Use `#topic_filters`")]
@@ -44,8 +47,7 @@ module MQTT
       def to_io(io)
         io.validate_outbound_packet_type(TYPE)
         flags = 0b0010
-        io.write_byte((TYPE << 4) | flags)
-        io.write_remaining_length remaining_length(io.version)
+        io.write_fixed_header((TYPE << 4) | flags, remaining_length(io.version))
         io.write_int(@packet_id)
         io.write_properties(properties)
         @topic_filters.each do |topic|

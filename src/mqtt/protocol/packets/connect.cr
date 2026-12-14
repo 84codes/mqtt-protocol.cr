@@ -36,6 +36,9 @@ module MQTT
                      @version : Version = Version::V5, @properties : ConnectProperties = ConnectProperties.new)
         # Unknown is an IO state; a CONNECT on the wire always names a real level.
         raise ArgumentError.new("CONNECT needs a known protocol version") if @version.unknown?
+        MQTT::Protocol::IO.validate_field_bytesize("client_id", @client_id.bytesize)
+        @username.try { |name| MQTT::Protocol::IO.validate_field_bytesize("username", name.bytesize) }
+        @password.try { |secret| MQTT::Protocol::IO.validate_field_bytesize("password", secret.bytesize) }
         unless @version.v5?
           # v5 allows a Password without a User Name (3.1.2.9); v3.1.1 forbids
           # it ([MQTT-3.1.2-22 v3.1.1]), and there is no flag encoding for it in v3.
@@ -214,8 +217,7 @@ module MQTT
         # constructor rejects that combination for v3.
         connect_flags |= 0b0100_0000u8 if password
         connect_flags |= 0b0000_0010u8 if clean_start?
-        io.write_byte(TYPE << 4)
-        io.write_remaining_length remaining_length(@version)
+        io.write_fixed_header(TYPE << 4, remaining_length(@version))
         io.write_string @version.protocol_name
         io.write_byte @version.value
         io.write_byte connect_flags
@@ -241,6 +243,8 @@ module MQTT
       def initialize(@topic : String, @payload : Bytes, *, @qos : UInt8 = 0u8, @retain : Bool = false,
                      @properties : WillProperties = WillProperties.new)
         Will.validate_topic(@topic)
+        MQTT::Protocol::IO.validate_field_bytesize("will topic", @topic.bytesize)
+        MQTT::Protocol::IO.validate_field_bytesize("will payload", @payload.bytesize)
       end
 
       def self.from_io(io : MQTT::Protocol::IO, qos : UInt8, retain : Bool) : Will

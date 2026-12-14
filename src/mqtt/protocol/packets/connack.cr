@@ -112,8 +112,7 @@ module MQTT
         # Resolve the code byte first: an unmappable v5 reason on a v3 IO must
         # raise before any byte goes on the wire.
         code = io.connack_code_byte(reason_code)
-        io.write_byte(TYPE << 4)
-        io.write_remaining_length remaining_length(io.version)
+        io.write_fixed_header(TYPE << 4, remaining_length(io.version))
         io.write_byte(session_present? ? 1u8 : 0u8)
         io.write_byte(code)
         io.write_properties(properties)

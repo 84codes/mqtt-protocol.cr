@@ -36,6 +36,19 @@ module MQTT
       PACKET_ID_BYTESIZE   = sizeof(UInt16).to_u32 # §2.2.1
       REASON_CODE_BYTESIZE = sizeof(UInt8).to_u32
 
+      # Longest UTF-8 string or binary data field: its length prefix is two
+      # bytes (1.5.4, 1.5.6).
+      MAX_FIELD_BYTESIZE = UInt16::MAX.to_u32
+
+      # Raise `ArgumentError` for a field too long for its two byte length
+      # prefix. Constructors and property setters call this, so such a packet
+      # can't be built and `to_io` can't fail on it after writing the header.
+      def self.validate_field_bytesize(field : String, bytesize : Int) : Nil
+        if bytesize > MAX_FIELD_BYTESIZE
+          raise ArgumentError.new("#{field} is #{bytesize} bytes, longer than #{MAX_FIELD_BYTESIZE}")
+        end
+      end
+
       # Bytes left to read in the current inbound packet, and the rules that
       # keep that count honest.
       #
@@ -397,7 +410,12 @@ module MQTT
       end
 
       def write_int(int : Int)
-        @io.write_bytes int.to_u16, @byte_format
+        # Backstop: constructors already reject fields too long for a two byte
+        # prefix, so this only catches a misuse of the primitive.
+        if int < 0 || int > UInt16::MAX
+          raise Error::PacketEncode.new "two byte integer out of range: #{int}"
+        end
+        @io.write_bytes int.to_u16!, @byte_format
       end
 
       def write_four_byte_int(int : UInt32)
@@ -411,9 +429,28 @@ module MQTT
 
       # Variable Byte Integer (§1.5.5).
       def write_variable_byte_int(value : Int)
+        validate_variable_byte_int(value)
+        write_variable_byte_int!(value)
+      end
+
+      # The fixed header (2.1), written only once the remaining length is
+      # known to fit, so a packet too large to frame raises before any byte
+      # reaches the wire. Every `to_io` writes its header through this; checks
+      # that can fail belong before it.
+      def write_fixed_header(first_byte : UInt8, remaining_length : Int) : Nil
+        validate_variable_byte_int(remaining_length)
+        @io.write_byte first_byte
+        write_variable_byte_int!(remaining_length)
+      end
+
+      private def validate_variable_byte_int(value : Int) : Nil
         if value < 0 || value > MAX_PAYLOAD_SIZE
           raise Error::PacketEncode.new "variable byte integer out of range: #{value}"
         end
+      end
+
+      # Unchecked: callers validate first.
+      private def write_variable_byte_int!(value : Int) : Nil
         loop do
           b = (value % 128).to_u8
           value //= 128
@@ -568,8 +605,7 @@ module MQTT
 
           def write_ack(io : IO, first_byte : UInt8, packet_id : UInt16,
                         reason_value : UInt8, properties) : Nil
-            io.write_byte(first_byte)
-            io.write_remaining_length(PACKET_ID_BYTESIZE)
+            io.write_fixed_header(first_byte, PACKET_ID_BYTESIZE)
             io.write_int(packet_id)
           end
 
@@ -582,8 +618,7 @@ module MQTT
           end
 
           def write_reason_tail(io : IO, first_byte : UInt8, reason_value : UInt8, properties) : Nil
-            io.write_byte(first_byte)
-            io.write_remaining_length(0)
+            io.write_fixed_header(first_byte, 0)
           end
 
           def validate_subscription_options(options : UInt8) : Nil
@@ -697,9 +732,8 @@ module MQTT
 
           def write_ack(io : IO, first_byte : UInt8, packet_id : UInt16,
                         reason_value : UInt8, properties) : Nil
-            io.write_byte(first_byte)
             tail = IO.tail_bytesize(reason_value, properties)
-            io.write_remaining_length(PACKET_ID_BYTESIZE + tail)
+            io.write_fixed_header(first_byte, PACKET_ID_BYTESIZE + tail)
             io.write_int(packet_id)
             io.write_byte(reason_value) unless tail.zero?
             properties.to_io(io) if tail > REASON_CODE_BYTESIZE
@@ -717,9 +751,8 @@ module MQTT
           end
 
           def write_reason_tail(io : IO, first_byte : UInt8, reason_value : UInt8, properties) : Nil
-            io.write_byte(first_byte)
             tail = IO.tail_bytesize(reason_value, properties)
-            io.write_remaining_length(tail)
+            io.write_fixed_header(first_byte, tail)
             io.write_byte(reason_value) unless tail.zero?
             properties.to_io(io) if tail > REASON_CODE_BYTESIZE
           end

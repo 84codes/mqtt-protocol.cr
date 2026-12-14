@@ -115,14 +115,20 @@ module MQTT
         if @topic.empty? && !(io.allow_empty_topic? && properties.topic_alias)
           raise MQTT::Protocol::Error::PacketEncode.new("empty topic requires a v5 topic alias")
         end
+        # Checked here, not in `initialize`: a QoS>0 Publish without an id is a
+        # fine value until it goes on the wire (a broker builds one for a Will
+        # before routing it, say).
+        id = @packet_id
+        if id.nil? && qos.positive?
+          raise MQTT::Protocol::Error::PacketEncode.new("packet_id must be set if QoS > 0")
+        end
         flags = 0u8
         flags |= 0b0000_1000u8 if dup?
         flags |= 0b0000_0001u8 if retain?
         flags |= (0b0000_0110u8 & (qos << 1)) if qos.positive?
-        io.write_byte((TYPE << 4) | flags)
-        io.write_remaining_length remaining_length(io.version)
+        io.write_fixed_header((TYPE << 4) | flags, remaining_length(io.version))
         io.write_bytes @topic
-        io.write_int packet_id.not_nil!("packet_id must be set if QoS > 0") if qos.positive?
+        io.write_int id if id && qos.positive?
         io.write_properties(properties)
         io.write_bytes_raw(payload)
       end

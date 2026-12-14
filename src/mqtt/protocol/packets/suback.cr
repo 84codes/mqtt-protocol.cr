@@ -88,8 +88,7 @@ module MQTT
 
       def to_io(io)
         io.validate_outbound_packet_type(TYPE)
-        io.write_byte(TYPE << 4)
-        io.write_remaining_length remaining_length(io.version)
+        io.write_fixed_header(TYPE << 4, remaining_length(io.version))
         io.write_int(@packet_id)
         io.write_properties(properties)
         @reason_codes.each do |reason_code|

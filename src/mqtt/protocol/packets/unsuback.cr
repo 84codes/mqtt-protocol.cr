@@ -76,8 +76,7 @@ module MQTT
         if io.unsuback_payload? && @reason_codes.nil?
           raise MQTT::Protocol::Error::PacketEncode.new("v5 UnsubAck needs a reason code per topic filter")
         end
-        io.write_byte(TYPE << 4)
-        io.write_remaining_length remaining_length(io.version)
+        io.write_fixed_header(TYPE << 4, remaining_length(io.version))
         io.write_int(packet_id)
         return unless io.unsuback_payload?
         io.write_properties(properties)

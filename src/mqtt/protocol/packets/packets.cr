@@ -182,8 +182,7 @@ module MQTT
 
       def to_io(io)
         io.validate_outbound_packet_type(type)
-        io.write_byte(type << 4)
-        io.write_remaining_length 0
+        io.write_fixed_header(type << 4, 0)
       end
     end
   end

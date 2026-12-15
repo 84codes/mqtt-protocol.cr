@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `Connect#inspect` and `Connect#to_s` print the password as `[FILTERED]`, so
+  it doesn't end up in logs or exception messages. Read `Connect#password` to
+  get it. (cloudamqp/lavinmq#2898)
+
 - `from_io(io)` on a packet type now raises `Error::PacketDecode` if the
   packet has another type. Before, it returned any packet type. (#22)
 

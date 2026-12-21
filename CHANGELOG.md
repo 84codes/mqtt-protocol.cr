@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+
+## [0.4.0] - 2026-12-21
+
 ### Added
 
 - `from_io(io)` on each packet type, such as `Connect.from_io(io)`. It reads
@@ -20,6 +23,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `from_io(io)` on a packet type now raises `Error::PacketDecode` if the
   packet has another type. Before, it returned any packet type. (#22)
+
+- Require Crystal >= 1.21.0. (#13)
+
+### Fixed
+
+- `PubComp#to_io` writes the reserved flags as 0, as MQTT 3.1.1 requires.
+  Before, it wrote 0b0010. Decoding still accepts 0b0010 from peers on older
+  versions of this library. (#15)
 
 
 ## [0.3.1] - 2026-07-28

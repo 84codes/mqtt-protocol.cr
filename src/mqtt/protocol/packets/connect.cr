@@ -44,7 +44,7 @@ module MQTT
 
         # Never reads past the packet, a field that doesn't fit raises EOFError
         body = ::IO::Sized.new(io.io, remaining_length)
-        io = MQTT::Protocol::IO.new(body, io.@max_packet_size)
+        io = MQTT::Protocol::IO.new(body, io.@max_packet_size, io.@byte_format)
 
         protocol_len = io.read_int
         protocol = io.read_string(protocol_len)

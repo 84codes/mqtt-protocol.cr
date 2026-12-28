@@ -291,6 +291,16 @@ describe MQTT::Protocol::Packet do
           end
         end
 
+        it "keeps the byte format of the io" do
+          packet = MQTT::Protocol::Connect.new("client", true, 60u16, nil, nil, nil)
+          mio = IO::Memory.new
+          io = MQTT::Protocol::IO.new(mio, byte_format: IO::ByteFormat::LittleEndian)
+          packet.to_io(io)
+          mio.rewind
+
+          MQTT::Protocol::Packet.from_io(io).should eq packet
+        end
+
         it "raises if there are bytes left after the payload" do
           mio = IO::Memory.new
           io = MQTT::Protocol::IO.new(mio)

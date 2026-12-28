@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `Connect.from_io` accepts client ids longer than 255 bytes, so that a server
+  can answer with return code 2. A server with a lower limit must check it.
+
+### Fixed
+
+- `Connect.from_io` raises `Error::PacketDecode` if the remaining length
+  doesn't match the fields, or if the will topic is empty.
+
+- `Unsubscribe.from_io` raises `Error::PacketDecode` if a topic filter is
+  invalid or doesn't fit in the remaining length.
+
+- `Connect#to_io` writes the right remaining length for MQTT 3.1. Before, it
+  was 2 bytes too short, and `Connect.from_io` now rejects such a packet.
+
 
 ## [0.4.0] - 2026-12-21
 

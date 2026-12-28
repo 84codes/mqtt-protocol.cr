@@ -20,6 +20,7 @@ module MQTT
         # Remaining length is at least 10:
         # protocol name (str) + protocol version (byte) + connect flags (byte) + keep alive (int)
         @remaining_length = 10
+        @remaining_length += 2 if version == 3 # "MQIsdp" instead of "MQTT"
 
         # ClientID
         @remaining_length += sizeof(UInt16)
@@ -38,8 +39,12 @@ module MQTT
         end
       end
 
-      def self.from_io(io : MQTT::Protocol::IO, flags : Flags, _remaining_length)
+      def self.from_io(io : MQTT::Protocol::IO, flags : Flags, remaining_length)
         decode_assert flags.zero?, MQTT::Protocol::Error::InvalidFlags, flags
+
+        # Never reads past the packet, a field that doesn't fit raises EOFError
+        body = ::IO::Sized.new(io.io, remaining_length)
+        io = MQTT::Protocol::IO.new(body, io.@max_packet_size)
 
         protocol_len = io.read_int
         protocol = io.read_string(protocol_len)
@@ -74,19 +79,23 @@ module MQTT
 
         keepalive = io.read_int
 
-        client_id_len = io.read_int
-        decode_assert client_id_len < 256, "client id too long: #{client_id_len} > 255"
-        client_id = io.read_string(client_id_len)
+        client_id = io.read_string
 
         if client_id.to_s.empty?
           decode_assert clean_session == true, Error::IdentifierRejected
         end
 
         will = has_will ? Will.from_io(io, will_qos, will_retain) : nil
+        decode_assert will.nil? || !will.topic.empty?, "empty will topic"
         username = io.read_string if has_username
         password = io.read_bytes if has_password
 
+        decode_assert body.read_remaining.zero?, "bytes left after the payload"
+
         new(client_id, clean_session, keepalive, username, password, will, version)
+      rescue ex : ::IO::EOFError
+        raise ex unless body.try &.read_remaining.zero?
+        raise Error::PacketDecode.new "remaining length too short"
       end
 
       def inspect(io : ::IO) : Nil

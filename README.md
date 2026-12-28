@@ -62,7 +62,7 @@ mqtt-protocol.cr is a MQTT 3.1.1 serialization library for Crystal
 
   > If the Will Flag is set to 0 the Will QoS and Will Retain fields in the Connect Flags MUST be set to zero and the Will Topic and Will Message fields MUST NOT be present in the payload.
 
-  The protocol will raise an error if the Will QoS or Will Retain fields are set. It will not validate whether the payload contains a Will Topic or and Will Message.
+  The protocol will raise an error if the Will QoS or Will Retain fields are set. It will also raise an error if the payload contains more than the fields that the flags announce.
 
 
 - [x] MQTT-3.1.2-13
@@ -87,25 +87,25 @@ mqtt-protocol.cr is a MQTT 3.1.1 serialization library for Crystal
 
   > If the User Name Flag is set to 0, a user name MUST NOT be present in the payload.
 
-  The protocol will not validate whether the payload contains a username or not.
+  The protocol will raise an error if the payload contains more than the fields that the flags announce.
 
 - [x] MQTT-3.1.2-19
 
   > If the User Name Flag is set to 1, a user name MUST be present in the payload.
 
-  The protocol will not validate whether the payload contains a username, however, it will try to read the username
+  The protocol will try to read the username, and raise an error if the fields don't match the remaining length.
 
 - [x] MQTT-3.1.2-20
 
   > If the Password Flag is set to 0, a password MUST NOT be present in the payload.
 
-  The protocol will not validate whether the payload contains a password or not.
+  The protocol will raise an error if the payload contains more than the fields that the flags announce.
 
 - [x] MQTT-3.1.2-21
 
   > If the Password Flag is set to 1, a password MUST be present in the payload.
 
-  The protocol will not validate whether the payload contains a password, however, it will try to read the password
+  The protocol will try to read the password, and raise an error if the fields don't match the remaining length.
 
 - [x] MQTT-3.1.2-22
 

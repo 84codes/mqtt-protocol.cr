@@ -19,11 +19,18 @@ module MQTT
         bytes_to_read = remaining_length - 2
         topics = Array(String).new
         while bytes_to_read > 0
-          topic = io.read_string
+          decode_assert bytes_to_read > 2, "invalid remaining length"
+          topic_len = io.read_int
+          bytes_to_read -= 2
+          decode_assert topic_len <= bytes_to_read, "invalid remaining length"
+          topic = io.read_string(topic_len)
+          Subscribe::TopicFilter.new(topic, 0u8) # raises if the filter is invalid
           topics << topic
-          bytes_to_read -= (2 + topic.bytesize)
+          bytes_to_read -= topic_len
         end
         new(topics, packet_id)
+      rescue ex : ArgumentError
+        raise Error::PacketDecode.new(ex.message)
       end
 
       def to_io(io)

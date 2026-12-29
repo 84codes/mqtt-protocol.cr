@@ -1,9 +1,8 @@
 require "./spec_helper"
 
 # Property value constraints (FABLE_FINDINGS.md 2.3): MQTT 5.0 declares a
-# Protocol Error for out-of-range property values. A constraint is declared as
-# the `range:` on the property's `prop` in properties.cr, so every packet
-# type that has the property enforces it in the generated decoder.
+# Protocol Error for out-of-range property values. The decoder assigns through
+# the setters, which hold the constraints.
 private def decode_props(klass, bytes : Bytes)
   mio = IO::Memory.new(bytes.size)
   mio.write bytes

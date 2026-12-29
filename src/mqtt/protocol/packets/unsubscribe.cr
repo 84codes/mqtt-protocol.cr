@@ -35,13 +35,17 @@ module MQTT
         properties = io.read_properties(UnsubscribeProperties)
         topic_filters = Array(String).new
         while io.remaining_in_packet > 0
-          topic_filters << io.read_string
+          topic_filter = io.read_string
+          Subscribe::TopicFilter.new(topic_filter, 0u8) # raises if the filter is invalid
+          topic_filters << topic_filter
         end
         # The payload MUST contain at least one Topic Filter [MQTT-3.10.3-2].
         if topic_filters.empty?
           raise Error::ProtocolError.new(0x82u8, "UNSUBSCRIBE must contain at least one topic filter")
         end
         new(topic_filters, packet_id, properties)
+      rescue ex : ArgumentError
+        raise Error::PacketDecode.new(ex.message)
       end
 
       def to_io(io)

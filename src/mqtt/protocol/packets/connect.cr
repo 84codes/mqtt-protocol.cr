@@ -207,6 +207,22 @@ module MQTT
           password: password, will: will, version: version, properties: properties)
       end
 
+      def inspect(io : ::IO) : Nil
+        io << {{ @type.name.stringify }} << '('
+        {% for ivar, i in @type.instance_vars %}
+          {% if i > 0 %}
+            io << ", "
+          {% end %}
+          io << "@{{ ivar.id }}="
+          {% if ivar.id == "password" %}
+            @password ? (io << "[FILTERED]") : @password.inspect(io)
+          {% else %}
+            @{{ ivar.id }}.inspect(io)
+          {% end %}
+        {% end %}
+        io << ')'
+      end
+
       def to_io(io)
         io.validate_outbound_packet_type(TYPE)
         # CONNECT establishes the version on an IO that has none yet; one
@@ -268,6 +284,7 @@ module MQTT
       end
 
       protected def self.validate_topic(topic : String) : Nil
+        raise ArgumentError.new("Topic cannot be empty") if topic.empty?
         raise ArgumentError.new("Topic cannot contain wildcard") if topic.matches?(/[#+]/)
       end
 

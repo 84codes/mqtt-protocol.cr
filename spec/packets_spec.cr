@@ -152,6 +152,27 @@ describe MQTT::Protocol::Packet do
     end
 
     describe "Connect" do
+      describe "#inspect and #to_s" do
+        connect = MQTT::Protocol::Connect.new("client", keep_alive: 60u16, username: "user", password: "s3cret".to_slice)
+
+        it "masks the password" do
+          {connect.inspect, connect.to_s, "#{connect}"}.each do |str|
+            str.should contain %(@username="user")
+            str.should contain "@password=[FILTERED]"
+            str.should_not contain "s3cret".to_slice.inspect
+          end
+        end
+
+        it "prints a missing password as nil" do
+          no_pwd = MQTT::Protocol::Connect.new("client", username: "user")
+          no_pwd.inspect.should contain "@password=nil"
+        end
+
+        it "prints the other fields like Struct#inspect" do
+          connect.inspect.should eq %(MQTT::Protocol::Connect(@client_id="client", @clean_start=true, @keep_alive=60, @username="user", @password=[FILTERED], @will=nil, @version=MQTT::Protocol::Version::V5, @properties=#{connect.properties.inspect}))
+        end
+      end
+
       it "validates flags" do
         mio = IO::Memory.new
         io = MQTT::Protocol::IO.v3(mio)
@@ -287,6 +308,81 @@ describe MQTT::Protocol::Packet do
             MQTT::Protocol::IO.v3(mio).read_packet
           end
         end
+
+        will = MQTT::Protocol::Will.new(topic: "w", payload: Bytes.empty, qos: 1u8, retain: true)
+
+        [MQTT::Protocol::Version::V3_1, MQTT::Protocol::Version::V3_1_1, MQTT::Protocol::Version::V5].each do |version|
+          connect = MQTT::Protocol::Connect.new("client", keep_alive: 60u16, username: "user",
+            password: "pass".to_slice, will: will, version: version)
+
+          it "reads only the packet for #{version}" do
+            mio = IO::Memory.new
+            io = MQTT::Protocol::IO.new(mio)
+            connect.to_io(io)
+            MQTT::Protocol::PingReq.new.to_io(io)
+            mio.rewind
+
+            io = MQTT::Protocol::IO.new(mio)
+            io.read_packet.should eq connect
+            io.read_packet.should be_a MQTT::Protocol::PingReq
+          end
+
+          it "raises if there are bytes left after the payload for #{version}" do
+            mio = IO::Memory.new
+            io = MQTT::Protocol::IO.new(mio)
+            connect.to_io(io)
+            MQTT::Protocol::PingReq.new.to_io(io)
+            mio.to_slice[1] += 2
+            mio.rewind
+
+            expect_raises(MQTT::Protocol::Error::PacketDecode, "trailing bytes") do
+              MQTT::Protocol::IO.new(mio).read_packet
+            end
+          end
+
+          it "raises if the remaining length is too short for the fields for #{version}" do
+            mio = IO::Memory.new
+            connect.to_io(MQTT::Protocol::IO.new(mio))
+            declared = mio.to_slice[1]
+
+            # In the password, in the client id and in the protocol name
+            {declared - 1, 15u8, 3u8}.each do |remaining_length|
+              mio.to_slice[1] = remaining_length
+              mio.rewind
+
+              expect_raises(MQTT::Protocol::Error::PacketDecode, "left in packet") do
+                MQTT::Protocol::IO.new(mio).read_packet
+              end
+            end
+          end
+
+          it "raises if the connection closes in the middle of the packet for #{version}" do
+            mio = IO::Memory.new
+            connect.to_io(MQTT::Protocol::IO.new(mio))
+
+            expect_raises(MQTT::Protocol::Error::PacketDecode, "truncated packet") do
+              MQTT::Protocol::IO.new(IO::Memory.new(mio.to_slice[0, 20])).read_packet
+            end
+          end
+        end
+
+        it "keeps the byte format of the io" do
+          packet = MQTT::Protocol::Connect.new("client", keep_alive: 60u16)
+          mio = IO::Memory.new
+          packet.to_io(MQTT::Protocol::IO.new(mio, byte_format: IO::ByteFormat::LittleEndian))
+          mio.rewind
+
+          MQTT::Protocol::IO.new(mio, byte_format: IO::ByteFormat::LittleEndian).read_packet.should eq packet
+        end
+
+        it "reads a client id of 65535 bytes" do
+          packet = MQTT::Protocol::Connect.new("a" * 65535)
+          mio = IO::Memory.new
+          packet.to_io(MQTT::Protocol::IO.new(mio))
+          mio.rewind
+
+          MQTT::Protocol::IO.new(mio).read_packet.should eq packet
+        end
       end
 
       describe "#to_io" do
@@ -380,6 +476,18 @@ describe MQTT::Protocol::Packet do
       end
 
       describe "#from_io" do
+        # CONNECT, Clean Start, will flag, client id "c", empty will topic, payload "m"
+        {
+          "v3" => "101200044d5154540406003c000163000000016d",
+          "v5" => "101400044d5154540506003c0000016300000000016d",
+        }.each do |version, hex|
+          it "rejects an empty topic in #{version} [MQTT-4.7.3-1]" do
+            expect_raises(MQTT::Protocol::Error::PacketDecode, "Topic cannot be empty") do
+              MQTT::Protocol::IO.new(IO::Memory.new(hex.hexbytes)).read_connect
+            end
+          end
+        end
+
         it "rejects a wildcard topic before reading the payload" do
           mio = IO::Memory.new
           w = MQTT::Protocol::IO.v3(mio)
@@ -1180,6 +1288,34 @@ describe MQTT::Protocol::Packet do
           mio.rewind
           expect_raises(MQTT::Protocol::Error::PacketDecode, /protocol violation/) do
             MQTT::Protocol::IO.v3(mio).read_packet
+          end
+        end
+
+        {"", "a/#/b", "a+", "a#"}.each do |filter|
+          it "raises for the invalid filter #{filter.inspect}" do
+            mio = IO::Memory.new
+            MQTT::Protocol::Unsubscribe.new([filter, "a/b"], 50u16).to_io(MQTT::Protocol::IO.v3(mio))
+            mio.rewind
+
+            expect_raises(MQTT::Protocol::Error::PacketDecode, /TopicFilter|Topic must be/) do
+              MQTT::Protocol::IO.v3(mio).read_packet
+            end
+          end
+        end
+
+        # One that is too long by 3 or more reads into the PINGREQ that follows
+        {4, 6, 8, 9, 10, 100}.each do |remaining_length|
+          it "raises for a remaining length of #{remaining_length} instead of 7" do
+            mio = IO::Memory.new
+            io = MQTT::Protocol::IO.v3(mio)
+            MQTT::Protocol::Unsubscribe.new(["a/b"], 50u16).to_io(io)
+            MQTT::Protocol::PingReq.new.to_io(io)
+            mio.to_slice[1] = remaining_length.to_u8
+            mio.rewind
+
+            expect_raises(MQTT::Protocol::Error::PacketDecode) do
+              MQTT::Protocol::IO.v3(mio).read_packet
+            end
           end
         end
       end

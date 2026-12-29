@@ -79,9 +79,10 @@ module MQTT
           topic = io.read_string
           options = io.read_byte
           qos = options & 0b0000_0011u8
-          decode_assert qos < 3, "Malformed packet"
           io.validate_subscription_options(options)
+          decode_assert qos < 3, "Malformed packet"
           no_local = options.bit(2) == 1
+          io.validate_shared_subscription(topic, no_local)
           retain_as_published = options.bit(3) == 1
           # 3.8.3.1: a Retain Handling of 3 is a Protocol Error.
           retain_handling = RetainHandling.from_value?((options & 0b0011_0000u8) >> 4) ||

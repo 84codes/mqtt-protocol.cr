@@ -37,6 +37,7 @@ module MQTT
         while io.remaining_in_packet > 0
           topic_filter = io.read_string
           Subscribe::TopicFilter.new(topic_filter, 0u8) # raises if the filter is invalid
+          io.validate_shared_subscription(topic_filter)
           topic_filters << topic_filter
         end
         # The payload MUST contain at least one Topic Filter [MQTT-3.10.3-2].

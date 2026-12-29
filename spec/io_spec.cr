@@ -284,7 +284,7 @@ describe MQTT::Protocol::IO do
 
     mio.rewind
 
-    io = MQTT::Protocol::IO.v3(mio, max_packet_size: 268435455u32)
+    io = MQTT::Protocol::IO.v3(mio)
 
     len1 = io.read_remaining_length
     len2 = io.read_remaining_length

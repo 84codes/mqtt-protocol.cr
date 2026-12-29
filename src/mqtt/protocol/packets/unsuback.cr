@@ -66,6 +66,10 @@ module MQTT
           reason_codes << (ReasonCode.from_value?(byte) ||
                            raise Error::ProtocolError.new(0x81u8, "invalid unsuback reason code #{byte}"))
         end
+        # One per topic filter, of which there is at least one [MQTT-3.11.3-2].
+        if reason_codes.empty?
+          raise Error::ProtocolError.new(0x82u8, "UNSUBACK must contain at least one reason code")
+        end
         new(reason_codes, packet_id, properties)
       end
 

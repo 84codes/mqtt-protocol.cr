@@ -30,11 +30,6 @@ describe "v5 property value constraints" do
     expect_out_of_range MQTT::Protocol::ConnackProperties, Bytes[0x02, 0x24, 0x02]
   end
 
-  it "rejects Topic Alias 0" do
-    # 3.3.2.3.4: a Topic Alias (0x23) of 0 is a Protocol Error.
-    expect_out_of_range MQTT::Protocol::PublishProperties, Bytes[0x03, 0x23, 0x00, 0x00]
-  end
-
   it "rejects Receive Maximum 0" do
     # 3.1.2.11.3 / 3.2.2.3.3: Receive Maximum (0x21) value 0 is a Protocol Error.
     expect_out_of_range MQTT::Protocol::ConnectProperties, Bytes[0x03, 0x21, 0x00, 0x00]

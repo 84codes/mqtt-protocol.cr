@@ -83,6 +83,10 @@ module MQTT
           # Version-gated: v3 allows only 0-2 / 0x80 ([MQTT-3.9.3-2 v3.1.1]).
           reason_codes << io.read_suback_reason(io.read_byte)
         end
+        # One per topic filter, of which there is at least one [MQTT-3.9.3-2].
+        if reason_codes.empty?
+          raise Error::ProtocolError.new(0x82u8, "SUBACK must contain at least one reason code")
+        end
         new(reason_codes, packet_id, properties)
       end
 

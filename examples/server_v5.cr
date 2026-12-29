@@ -43,7 +43,7 @@ rescue ex : MQTT::Protocol::Error::Connect
   reject(io, ex.reason_code)
 rescue ex : MQTT::Protocol::Error::PacketDecode
   # Every decode error carries a v5 reason code. A 3.x CONNECT lands here
-  # too, as a ProtocolError (0x82) from the pinned IO.
+  # too, as a ProtocolError (0x84) from the pinned IO.
   reason = MQTT::Protocol::Connack::ReasonCode.from_value?(ex.reason_code)
   reject(io, reason || MQTT::Protocol::Connack::ReasonCode::UnspecifiedError)
 rescue IO::Error

@@ -2,7 +2,9 @@ require "./packets"
 
 module MQTT
   MAX_PAYLOAD_SIZE = 268_435_455u32 # 256MiB
-  MAX_MULTIPLIER   = (128 * 128 * 128).to_u32
+  # The largest remaining length, plus a 5 byte fixed header (2.1.4)
+  MAX_PACKET_SIZE = MAX_PAYLOAD_SIZE + 5
+  MAX_MULTIPLIER  = (128 * 128 * 128).to_u32
 
   module Protocol
     # Byte transport for MQTT packets. The version-independent wire primitives
@@ -113,13 +115,17 @@ module MQTT
       @budget : Budget
       @framing : Framing::Base
 
+      # Whether a CONNECT has been read or written, unlike `#negotiated?`,
+      # which is also true for an IO that is only pinned to a version.
+      protected getter? connected = false
+
       # `version` pins the framing up front (a client knows what it speaks);
       # leaving it `Unknown` starts the IO in `Framing::Bootstrap`, where
       # `#read_connect` discovers the version from the wire.
       def initialize(@io : ::IO, max_packet_size : UInt32? = nil,
                      @byte_format : ::IO::ByteFormat = ::IO::ByteFormat::NetworkEndian,
                      version : Version = Version::Unknown)
-        @max_packet_size = max_packet_size || MAX_PAYLOAD_SIZE
+        @max_packet_size = max_packet_size || MAX_PACKET_SIZE
         @budget = Budget.new
         @framing = Framing.for(version)
       end
@@ -167,9 +173,9 @@ module MQTT
       # a live connection ([MQTT-3.1.0-2]). Returns false on a mismatch and
       # leaves the caller to raise the error for its direction.
       protected def negotiate(version : Version) : Bool
-        return @framing.version == version if negotiated?
+        return false if negotiated? && @framing.version != version
         @framing = Framing.for(version)
-        true
+        @connected = true
       end
 
       # Read the opening CONNECT and leave this IO framing for its version.
@@ -322,7 +328,9 @@ module MQTT
 
       def read_remaining_length : UInt32
         value = read_variable_byte_int
-        raise Error::PacketTooLarge.new(@max_packet_size, value) if value > @max_packet_size
+        # The packet size includes the fixed header (2.1.4).
+        packet_size = 1 + IO.variable_byte_int_size(value) + value
+        raise Error::PacketTooLarge.new(@max_packet_size, packet_size) if packet_size > @max_packet_size
         value
       end
 
@@ -378,7 +386,7 @@ module MQTT
         @framing.write_reason_tail(self, first_byte, reason_value, properties)
       end
 
-      delegate validate_subscription_options, validate_packet_type,
+      delegate validate_subscription_options, validate_shared_subscription, validate_packet_type,
         validate_outbound_packet_type, suback_code_byte,
         read_connack_reason, read_suback_reason, connack_code_byte,
         allow_empty_topic?, unsuback_payload?, to: @framing
@@ -548,6 +556,11 @@ module MQTT
           # [MQTT-3.8.3-4 v3.1.1]).
           abstract def validate_subscription_options(options : UInt8) : Nil
 
+          # Validate what only applies to a Shared Subscription,
+          # `$share/{ShareName}/{filter}` (4.8.2). To v3 it is a filter like any
+          # other. The filter itself is already a valid `TopicFilter`.
+          abstract def validate_shared_subscription(filter : String, no_local : Bool = false) : Nil
+
           # Reject packet types that do not exist in this version, before any body
           # bytes are read. Keeps the version-blind dispatcher from parsing v5-only
           # packets on a v3 connection - and, before CONNECT, anything but a CONNECT.
@@ -628,6 +641,9 @@ module MQTT
             unless (options & 0b1111_1100u8).zero?
               raise Error::PacketDecode.new "Malformed packet: reserved subscription option bits set"
             end
+          end
+
+          def validate_shared_subscription(filter : String, no_local : Bool = false) : Nil
           end
 
           def validate_packet_type(type : UInt8) : Nil
@@ -718,6 +734,8 @@ module MQTT
         class V5 < Base
           INSTANCE = new
 
+          private SHARE_PREFIX = "$share/"
+
           def version : Version
             Version::V5
           end
@@ -761,6 +779,22 @@ module MQTT
             if (options & 0b1100_0000u8) != 0
               raise Error::ProtocolError.new(0x81u8, "reserved subscription option bits set")
             end
+            # 3.8.3.1
+            raise Error::ProtocolError.new(0x82u8, "invalid subscription qos 3") if options.bits(0..1) == 3
+          end
+
+          def validate_shared_subscription(filter : String, no_local : Bool = false) : Nil
+            return unless filter.starts_with?(SHARE_PREFIX)
+            # [MQTT-4.8.2-1], [MQTT-4.8.2-2]
+            name_end = filter.byte_index('/', SHARE_PREFIX.bytesize)
+            if name_end.nil? || name_end == SHARE_PREFIX.bytesize || name_end == filter.bytesize - 1
+              raise Error::PacketDecode.new("shared subscription needs a share name and a topic filter")
+            end
+            if filter.byte_at(SHARE_PREFIX.bytesize).unsafe_chr.in?('+', '#')
+              raise Error::PacketDecode.new("share name cannot contain wildcards")
+            end
+            # [MQTT-3.8.3-4]
+            raise Error::ProtocolError.new(0x82u8, "no local on a shared subscription") if no_local
           end
 
           def validate_packet_type(type : UInt8) : Nil

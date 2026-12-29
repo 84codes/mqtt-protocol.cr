@@ -66,12 +66,13 @@ module MQTT
     # single nilable reader.
     #
     # A range is enforced in both directions: the decoder rejects an
-    # out-of-range value as a Protocol Error (0x82), and the generated setter
-    # (so also the initializer) raises `ArgumentError`, which is what stops the
-    # shard from ever building a packet its own decoder would reject.
+    # out-of-range value with `range_error:`, by default a Protocol Error
+    # (0x82), and the generated setter (so also the initializer) raises
+    # `ArgumentError`, which is what stops the shard from ever building a packet
+    # its own decoder would reject.
     #
-    # `wildcards: false` marks a string that holds a Topic Name, where '#' and
-    # '+' are not allowed. It is enforced the same way as a range.
+    # `topic_name: true` marks a string that holds a Topic Name, which can't be
+    # empty or contain '#' or '+'. It is enforced the same way as a range.
     #
     # User Property (0x26) is repeatable and legal in every packet that has a
     # properties section, and its order (including duplicate keys) MUST be
@@ -129,16 +130,18 @@ module MQTT
 
       # Declare one property:
       #
-      #     prop <name> : <Type>?, id: <byte>, range: <range>, default: <value>, wildcards: false
+      #     prop <name> : <Type>?, id: <byte>, range: <range>, default: <value>, topic_name: true
       #
       #     id       the property identifier (2.2.2.2, Table 2.4), written as an
       #              unsuffixed literal in 0x01..0x7f
       #     range    optional value constraint; outside it is a Protocol Error
+      #     range_error  the reason code for a value outside the range, 0x82
+      #              (Protocol Error) unless the spec names another
       #     default  the value an absent property means, returned by the reader;
       #              required for Bool, allowed for integers. It is not checked
       #              against the range: Maximum QoS may only be sent as 0 or 1,
       #              yet absent means 2.
-      #     wildcards  false rejects a String that contains '#' or '+'
+      #     topic_name  true rejects a String that is empty or has wildcards
       #
       # Everything else - the encoding, whether the property repeats - follows
       # from the declared type. Writes the instance variable, the reader, and a
@@ -146,7 +149,7 @@ module MQTT
       # expands - the message names the property, since a macro raise points at
       # the enclosing struct - so a struct that is never encoded is checked
       # just the same.
-      macro prop(decl, *, id = nil, range = nil, default = nil, wildcards = true)
+      macro prop(decl, *, id = nil, range = nil, range_error = 0x82, default = nil, topic_name = false)
         {%
           key = @type.name.stringify
           table = MQTT::Protocol::Properties::REGISTRY
@@ -192,7 +195,7 @@ module MQTT
             raise "#{prop_name}: a Bool property is already constrained to 0/1, drop the range" if element_name == "Bool"
             raise "#{prop_name}: a range is only enforceable on an integer property" unless MQTT::Protocol::Properties::INTEGER_TYPES.includes?(element_name)
           end
-          raise "#{prop_name}: wildcards: only applies to a String property" unless wildcards || base.stringify == "String"
+          raise "#{prop_name}: topic_name: only applies to a String property" if topic_name && base.stringify != "String"
           if default.nil?
             raise "#{prop_name}: a Bool property needs a default:, its reader is a predicate" if element_name == "Bool"
           else
@@ -216,7 +219,7 @@ module MQTT
 
           table[key] << {name: name, type: type, base: base, element: element,
                          element_name: element_name, repeated: repeated,
-                         id: id, range: range, wildcards: wildcards}
+                         id: id, range: range, range_error: range_error, topic_name: topic_name}
         %}
 
         @{{ name.id }} : {{ type }} = nil
@@ -288,9 +291,9 @@ module MQTT
             {% if element_name == "String" || element_name == "Bytes" %}
             value.try { |v| MQTT::Protocol::IO.validate_field_bytesize("{{ name.id }}", v.bytesize) }
             {% end %}
-            {% unless wildcards %}
-            if value && wildcard?(value)
-              raise ArgumentError.new("{{ name.id }} cannot contain wildcards")
+            {% if topic_name %}
+            unless value.nil? || topic_name?(value)
+              raise ArgumentError.new("{{ name.id }} cannot be empty or contain wildcards")
             end
             {% end %}
             @{{ name.id }} = value
@@ -317,8 +320,8 @@ module MQTT
         end
       end
 
-      private def wildcard?(value : String) : Bool
-        value.includes?('#') || value.includes?('+')
+      private def topic_name?(value : String) : Bool
+        !(value.empty? || value.includes?('#') || value.includes?('+'))
       end
 
       # --- wire forms ---------------------------------------------------------
@@ -527,16 +530,16 @@ module MQTT
               {% end %}
               consumed += {% if var_int %}MQTT::Protocol::IO.variable_byte_int_size(value){% else %}property_bytesize(value){% end %}
               {% if s[:range] %}
-              # Declared value constraint: out of range is a Protocol Error.
-              # Checked before assigning so the wire error is 0x82, not the
-              # setter's ArgumentError (that one is for local construction).
+              # Checked before assigning so the wire error has a reason code,
+              # not the setter's ArgumentError (that one is for local
+              # construction).
               unless ({{ s[:range] }}).includes?(value)
-                raise Error::ProtocolError.new(0x82u8, "property 0x#{id.to_s(16)} value #{value} out of range {{ s[:range] }}")
+                raise Error::ProtocolError.new({{ s[:range_error] }}u8, "property 0x#{id.to_s(16)} value #{value} out of range {{ s[:range] }}")
               end
               {% end %}
-              {% unless s[:wildcards] %}
-              if wildcard?(value)
-                raise Error::ProtocolError.new(0x82u8, "property 0x#{id.to_s(16)} cannot contain wildcards")
+              {% if s[:topic_name] %}
+              unless topic_name?(value)
+                raise Error::ProtocolError.new(0x82u8, "property 0x#{id.to_s(16)} cannot be empty or contain wildcards")
               end
               {% end %}
               {% if s[:repeated] %}

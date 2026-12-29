@@ -17,6 +17,7 @@ module MQTT
         NotAuthorized                       = 0x87
         ServerBusy                          = 0x89
         ServerShuttingDown                  = 0x8B
+        BadAuthenticationMethod             = 0x8C
         KeepAliveTimeout                    = 0x8D
         SessionTakenOver                    = 0x8E
         TopicFilterInvalid                  = 0x8F

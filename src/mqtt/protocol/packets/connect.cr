@@ -142,7 +142,10 @@ module MQTT
         # here so the rest of CONNECT, every later packet, and any CONNACK
         # rejecting this very CONNECT all use it.
         unless io.negotiate(version)
-          raise Error::ProtocolError.new(0x82u8, "#{version} CONNECT on a #{io.version} connection")
+          # A second CONNECT is a Protocol Error [MQTT-3.1.0-2]. The first one
+          # just asks for a version that the pinned IO doesn't speak (3.1.2.2).
+          reason_code = io.connected? ? 0x82u8 : 0x84u8
+          raise Error::ProtocolError.new(reason_code, "#{version} CONNECT on a #{io.version} connection")
         end
 
         connect_flags = io.read_byte

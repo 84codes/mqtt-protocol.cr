@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PUBCOMP with the reserved flags set to `0b0010` is rejected. This library
   wrote it that way up to 0.3.1. (#9)
 
+- `max_packet_size` on an `IO` limits the whole packet when reading, including
+  the fixed header of 2 to 5 bytes, instead of only what follows it. (#9)
+
 ### Fixed
 
 - Packet identifier 0, and a CONNACK with both an error code and Session

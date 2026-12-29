@@ -174,16 +174,9 @@ module MQTT
           raise Error::ProtocolError.new(0x82u8, "authentication data without authentication method")
         end
 
-        client_id_len = io.read_int
-        # Maximum client id length is version-specific. v3.1 (MQIsdp) capped it
-        # at 23 bytes; v3.1.1 and v5 leave the maximum to the server, bounded
-        # only by the 2-byte wire length prefix (65535) and max_packet_size
-        # (enforced in read_string). Length/charset policy beyond that is the
-        # consumer's to decide.
-        if version.v3_1? && client_id_len > 23
-          raise Error::IdentifierRejected.new("client id too long: #{client_id_len} > 23")
-        end
-        client_id = io.read_string(client_id_len)
+        # Any limit on length or characters is the server's to enforce. That
+        # includes the 23 characters of MQTT 3.1.
+        client_id = io.read_string
 
         # [MQTT-3.1.3-7]: v3.1.1 only takes an empty client id with Clean
         # Session. v5 dropped the condition (3.1.3.1): the server assigns an id.

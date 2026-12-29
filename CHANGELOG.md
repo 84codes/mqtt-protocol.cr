@@ -24,9 +24,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PUBCOMP with the reserved flags set to `0b0010` is rejected. This library
   wrote it that way up to 0.3.1. (#9)
 
-- `Connect.from_io` raises `Error::IdentifierRejected` for a client id longer
-  than 23 bytes from an MQTT 3.1 client. (#9)
-
 ### Fixed
 
 - Packet identifier 0, and a CONNACK with both an error code and Session

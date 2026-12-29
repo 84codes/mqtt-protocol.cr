@@ -200,7 +200,7 @@ describe MQTT::Protocol::Connect do
     ex.reason_code.should eq MQTT::Protocol::Connack::ReasonCode::ClientIdentifierNotValid
   end
 
-  it "rejects a client id longer than 23 bytes in v3.1 (MQIsdp)" do
+  it "leaves the 23 byte client id limit of v3.1 (MQIsdp) to the server" do
     v3_1 = MQTT::Protocol::Version::V3_1
     connect = MQTT::Protocol::Connect.new(
       client_id: "a" * 24,
@@ -212,7 +212,7 @@ describe MQTT::Protocol::Connect do
       version: v3_1,
     )
     bytes = encode(connect, v3_1)
-    expect_raises(MQTT::Protocol::Error::IdentifierRejected) { decode(bytes, v3_1) }
+    decode(bytes, v3_1).should eq connect
   end
 
   it "parses CONNECT properties" do

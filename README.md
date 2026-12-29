@@ -130,7 +130,7 @@ Some of v5 has no v3 counterpart, so check `io.version.v5?` before using it:
 
 [`examples/server_auto_version.cr`](examples/server_auto_version.cr) is a server that serves all versions this way. [`server_v3.cr`](examples/server_v3.cr) and [`server_v5.cr`](examples/server_v5.cr) pin the IO to one version.
 
-### Coming from 0.3
+### Coming from 0.x
 
 Most of the v3 API is deprecated and will be removed:
 
@@ -146,6 +146,14 @@ Most of the v3 API is deprecated and will be removed:
 | `Unsubscribe#topics` | `#topic_filters` |
 
 `Publish.new` and `Will.new` no longer take positional arguments after the topic and payload. Pass them by name.
+
+These changes have no deprecated form:
+
+- `Packet.from_io` only takes an `MQTT::Protocol::IO`. An IO that isn't pinned to a version can only read a CONNECT, and write a CONNECT or CONNACK.
+- `Packet#bytesize` and `#remaining_length` take the version. `IO#bytesize(packet)` uses the version of the connection.
+- `Connect#version` is an `MQTT::Protocol::Version`. Comparing it to an integer compiles but is always false.
+- A connection that closes in the middle of a packet raises `Error::PacketDecode`. It raises `IO::EOFError` only between packets.
+- PUBCOMP with the reserved flags set to `0b0010` is rejected. This library wrote it that way up to 0.3.1.
 
 ## Specification coverage
 

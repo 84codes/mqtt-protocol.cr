@@ -53,6 +53,17 @@ describe "v5 property value constraints" do
     expect_out_of_range MQTT::Protocol::PublishProperties, Bytes[0x02, 0x0B, 0x00]
   end
 
+  it "rejects wildcards in Response Topic [MQTT-3.3.2-14]" do
+    [MQTT::Protocol::PublishProperties, MQTT::Protocol::WillProperties].each do |klass|
+      {"a/#", "a/+/b"}.each do |topic|
+        # property length, 0x08, topic length, topic
+        bytes = Bytes[topic.bytesize + 3, 0x08, 0x00, topic.bytesize] + topic.to_slice
+        expect_out_of_range klass, bytes
+      end
+      decode_props(klass, Bytes[0x06, 0x08, 0x00, 0x03, 0x61, 0x2f, 0x62]).response_topic.should eq "a/b"
+    end
+  end
+
   it "still accepts in-range values" do
     props = decode_props(MQTT::Protocol::ConnackProperties, Bytes[0x02, 0x24, 0x01])
     props.maximum_qos.should eq 1u8
@@ -160,6 +171,14 @@ describe "property value constraints on construction" do
     props = MQTT::Protocol::PublishProperties.new
     expect_raises(ArgumentError, /subscription_identifiers/) do
       props.subscription_identifiers = [0u32]
+    end
+  end
+
+  it "rejects wildcards in Response Topic in constructor and setter" do
+    [MQTT::Protocol::PublishProperties, MQTT::Protocol::WillProperties].each do |klass|
+      expect_raises(ArgumentError, /response_topic/) { klass.new(response_topic: "a/#") }
+      props = klass.new(response_topic: "a/b")
+      expect_raises(ArgumentError, /response_topic/) { props.response_topic = "a/+" }
     end
   end
 

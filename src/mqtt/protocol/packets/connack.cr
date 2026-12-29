@@ -101,6 +101,10 @@ module MQTT
         session_present = (connack_flags & 1u8) > 0
 
         reason = io.read_connack_reason(io.read_byte)
+        # [MQTT-3.2.2-6], [MQTT-3.2.2-4 v3.1.1]
+        if session_present && !reason.success?
+          raise Error::ProtocolError.new(0x82u8, "session present with #{reason}")
+        end
         # v3 has no property section and v5 must consume the rest of the packet
         # exactly; both are enforced by the byte budget + finish_packet.
         properties = io.read_properties(ConnackProperties)

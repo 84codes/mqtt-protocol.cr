@@ -556,6 +556,15 @@ describe MQTT::Protocol::Packet do
             MQTT::Protocol::IO.v3(mio).read_packet
           end
         end
+
+        it "rejects session present with an error code [MQTT-3.2.2-6]" do
+          v3 = MQTT::Protocol::IO.v3(IO::Memory.new(Bytes[0x20, 0x02, 0x01, 0x05]))
+          v5 = MQTT::Protocol::IO.v5(IO::Memory.new(Bytes[0x20, 0x03, 0x01, 0x87, 0x00]))
+          {v3, v5}.each do |io|
+            ex = expect_raises(MQTT::Protocol::Error::ProtocolError, "session present") { io.read_packet }
+            ex.reason_code.should eq 0x82u8
+          end
+        end
       end
 
       describe "#to_io" do

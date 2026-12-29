@@ -37,7 +37,8 @@ module MQTT
       # Absent means the message does not expire.
       prop message_expiry_interval : UInt32?, id: 0x02
       prop content_type : String?, id: 0x03
-      prop response_topic : String?, id: 0x08
+      # [MQTT-3.3.2-14]
+      prop response_topic : String?, id: 0x08, wildcards: false
       prop correlation_data : Bytes?, id: 0x09
       prop user_properties : Array(StringPair)?, id: 0x26
     end
@@ -85,7 +86,8 @@ module MQTT
       prop message_expiry_interval : UInt32?, id: 0x02
       # 3.3.2.3.4: a Topic Alias of 0 is a Protocol Error.
       prop topic_alias : UInt16?, id: 0x23, range: 1..65535
-      prop response_topic : String?, id: 0x08
+      # [MQTT-3.3.2-14]
+      prop response_topic : String?, id: 0x08, wildcards: false
       prop correlation_data : Bytes?, id: 0x09
       prop content_type : String?, id: 0x03
       prop user_properties : Array(StringPair)?, id: 0x26

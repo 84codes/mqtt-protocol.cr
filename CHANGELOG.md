@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- MQTT 5.0: properties, reason codes, subscription options and the AUTH packet.
+  An `IO` learns the version from the CONNECT, or is pinned to one with `IO.v3`
+  or `IO.v5`. (#9)
+
+### Changed
+
+- The API follows MQTT 5.0 for all versions. See "Coming from 0.x" in the
+  README for what is deprecated and what breaks. (#9)
+
+- A connection that closes in the middle of a packet raises
+  `Error::PacketDecode` instead of `IO::EOFError`. (#9)
+
+- PUBCOMP with the reserved flags set to `0b0010` is rejected. This library
+  wrote it that way up to 0.3.1. (#9)
+
+- `max_packet_size` on an `IO` limits the whole packet when reading, including
+  the fixed header of 2 to 5 bytes, instead of only what follows it. (#9)
+
+### Fixed
+
+- Packet identifier 0, and a CONNACK with both an error code and Session
+  Present, raise `Error::PacketDecode`. (#9)
+
+- A PUBLISH topic length that exceeds the packet raises `Error::PacketDecode`
+  instead of `OverflowError`. (#9)
+
+- `Packet#bytesize` is no longer one byte too high for some packet sizes, such
+  as 127 remaining bytes. (#9)
+
 ## [0.5.0] - 2026-12-28
 
 ### Changed

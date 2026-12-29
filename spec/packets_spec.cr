@@ -833,29 +833,13 @@ describe MQTT::Protocol::Packet do
           pubcomp.packet_id.should eq packet_id
         end
 
-        it "still accepts the 0b0010 flags this library wrote up to v0.3.1" do
-          mio = IO::Memory.new
-          io = MQTT::Protocol::IO.v3(mio)
-          io.write_byte (7u8 << 4) | 2u8
-          io.write_remaining_length 2
-          io.write_int 123
-          mio.rewind
-
-          pubcomp = MQTT::Protocol::IO.v3(mio).read_packet
-          pubcomp = pubcomp.should be_a MQTT::Protocol::PubComp
-          pubcomp.packet_id.should eq 123
-        end
-
-        it "keeps the other acks strict about the reserved flags" do
-          mio = IO::Memory.new
-          io = MQTT::Protocol::IO.v3(mio)
-          io.write_byte (4u8 << 4) | 2u8
-          io.write_remaining_length 2
-          io.write_int 123
-          mio.rewind
-
-          expect_raises(MQTT::Protocol::Error::InvalidFlags) do
-            MQTT::Protocol::IO.v3(mio).read_packet
+        # This library wrote PUBCOMP with these flags up to v0.3.1
+        {PUBACK: 0x42u8, PUBREC: 0x52u8, PUBCOMP: 0x72u8}.each do |name, first_byte|
+          it "rejects a #{name} with flags 0b0010 [MQTT-2.1.3-1]" do
+            bytes = Bytes[first_byte, 0x02, 0x00, 0x7b]
+            {MQTT::Protocol::IO.v3(IO::Memory.new(bytes)), MQTT::Protocol::IO.v5(IO::Memory.new(bytes))}.each do |io|
+              expect_raises(MQTT::Protocol::Error::InvalidFlags) { io.read_packet }
+            end
           end
         end
       end

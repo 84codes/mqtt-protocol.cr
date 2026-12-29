@@ -114,6 +114,7 @@ describe MQTT::Protocol::Publish do
     publish = decode_v5(bytes).as(MQTT::Protocol::Publish)
     publish.topic.should eq "topic"
     publish.topic_bytes.should eq "topic".to_slice
+    publish.topic.should be publish.topic # no String per call
   end
 
   it "still rejects an empty topic on a v3 connection" do

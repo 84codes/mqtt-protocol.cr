@@ -5,37 +5,30 @@ module MQTT
     struct Publish < Packet
       TYPE = 3u8
 
-      getter payload, qos, packet_id, properties
+      getter topic, payload, qos, packet_id, properties
       getter? dup, retain
 
-      # The topic is stored as raw bytes: PUBLISH is the hot data-plane packet,
-      # and a broker routing/forwarding it never needs the decoded String. It
-      # is still validated (wildcards, U+0000, UTF-8 well-formedness) in one
-      # allocation-free byte scan - see validate_topic. `topic` decodes to a
-      # String for convenience (back-compat); `topic_bytes` is the raw,
-      # allocation-free form the hot path should prefer.
-      #
-      # NOTE: despite looking like a plain getter, this allocates a new String
-      # (copying the topic bytes) on EVERY call - memoization is unreliable on
-      # a struct (the memo dies with each copy). Call it once and hold the
-      # result, or use `topic_bytes` on hot paths.
-      def topic : String
-        String.new(@topic)
-      end
-
-      def topic_bytes : Bytes
-        @topic
-      end
-
-      def initialize(@topic : Bytes, @payload : Bytes, *, @qos : UInt8 = 0u8, @retain : Bool = false,
+      def initialize(@topic : String, @payload : Bytes, *, @qos : UInt8 = 0u8, @retain : Bool = false,
                      @dup : Bool = false, @packet_id : UInt16? = nil,
                      @properties : PublishProperties = PublishProperties.new)
         raise ArgumentError.new("QoS must be 0, 1 or 2") if @qos > 2
-        validate_topic(@topic)
+        validate_topic(topic_bytes)
         raise ArgumentError.new("Topic cannot be larger than 65535 bytes") if @topic.bytesize > 65535
         raise ArgumentError.new("DUP must be 0 for QoS 0 messages") if dup? && qos.zero?
         # Empty topic is version-gated at decode (legal in v5 with a Topic
         # Alias), so it is not rejected here.
+      end
+
+      # For callers that hold the topic as raw bytes; copies them to a `String`.
+      def self.new(topic : Bytes, payload : Bytes, *, qos : UInt8 = 0u8, retain : Bool = false,
+                   dup : Bool = false, packet_id : UInt16? = nil,
+                   properties : PublishProperties = PublishProperties.new)
+        new(String.new(topic), payload, qos: qos, retain: retain, dup: dup, packet_id: packet_id,
+          properties: properties)
+      end
+
+      def topic_bytes : Bytes
+        @topic.to_slice
       end
 
       # Rejects wildcard bytes ('#'/'+', [MQTT-3.3.2-2]), U+0000
@@ -62,15 +55,6 @@ module MQTT
         end
       end
 
-      # Convenience for callers that hold the topic as a `String`; stores its
-      # UTF-8 bytes.
-      def self.new(topic : String, payload : Bytes, *, qos : UInt8 = 0u8, retain : Bool = false,
-                   dup : Bool = false, packet_id : UInt16? = nil,
-                   properties : PublishProperties = PublishProperties.new)
-        new(topic.to_slice, payload, qos: qos, retain: retain, dup: dup, packet_id: packet_id,
-          properties: properties)
-      end
-
       def remaining_length(version : MQTT::Protocol::Version) : UInt32
         len = (2 + @topic.bytesize) + payload.bytesize
         len += 2 if qos.positive? # packet_id
@@ -84,7 +68,7 @@ module MQTT
         qos = (flags & 0b00000110u8) >> 1
         decode_assert qos < 3, "invalid qos: #{qos}"
         io.ensure_packet_budget(remaining_length)
-        topic = io.read_bytes
+        topic = io.read_unchecked_string # checked in `initialize`
         if qos.positive?
           packet_id = io.read_packet_id
         else
@@ -127,7 +111,7 @@ module MQTT
         flags |= 0b0000_0001u8 if retain?
         flags |= (0b0000_0110u8 & (qos << 1)) if qos.positive?
         io.write_fixed_header((TYPE << 4) | flags, remaining_length(io.version))
-        io.write_bytes @topic
+        io.write_string @topic
         io.write_int id if id && qos.positive?
         io.write_properties(properties)
         io.write_bytes_raw(payload)

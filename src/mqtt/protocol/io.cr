@@ -268,14 +268,19 @@ module MQTT
       end
 
       def read_string(len : UInt16? = nil)
-        len = read_int if len.nil?
-        raise Error::PacketTooLarge.new(@max_packet_size, len) if len > @max_packet_size
-        @budget.charge(len)
-        str = @io.read_string(len)
+        str = read_unchecked_string(len)
         if str.includes?('\u0000') || !str.valid_encoding?
           raise MQTT::Protocol::Error::PacketDecode.new "Illformed UTF-8 string"
         end
         str
+      end
+
+      # A string that the caller checks for U+0000 and ill-formed UTF-8.
+      protected def read_unchecked_string(len : UInt16? = nil) : String
+        len = read_int if len.nil?
+        raise Error::PacketTooLarge.new(@max_packet_size, len) if len > @max_packet_size
+        @budget.charge(len)
+        @io.read_string(len)
       end
 
       def read_int

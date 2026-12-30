@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-30
+
+### Added
+
+- `Subscribe::TopicFilter.validate` checks a topic filter without a QoS. (#27)
+
+### Changed
+
+- `Will.from_io` raises `Error::PacketDecode` if the topic is empty. Before,
+  only `Connect.from_io` checked it. (#27)
+
 ## [0.5.0] - 2026-12-28
 
 ### Changed

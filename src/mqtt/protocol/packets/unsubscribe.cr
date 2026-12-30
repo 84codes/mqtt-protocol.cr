@@ -24,7 +24,7 @@ module MQTT
           bytes_to_read -= 2
           decode_assert topic_len <= bytes_to_read, "invalid remaining length"
           topic = io.read_string(topic_len)
-          Subscribe::TopicFilter.new(topic, 0u8) # raises if the filter is invalid
+          Subscribe::TopicFilter.validate(topic)
           topics << topic
           bytes_to_read -= topic_len
         end

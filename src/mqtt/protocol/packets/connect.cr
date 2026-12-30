@@ -86,7 +86,6 @@ module MQTT
         end
 
         will = has_will ? Will.from_io(io, will_qos, will_retain) : nil
-        decode_assert will.nil? || !will.topic.empty?, "empty will topic"
         username = io.read_string if has_username
         password = io.read_bytes if has_password
 
@@ -158,6 +157,7 @@ module MQTT
 
       def self.from_io(io : MQTT::Protocol::IO, qos : UInt8, retain : Bool)
         topic = io.read_string
+        raise MQTT::Protocol::Error::PacketDecode.new("empty will topic") if topic.empty?
         payload = io.read_bytes
         new(topic, payload, qos, retain)
       rescue ex : ArgumentError
